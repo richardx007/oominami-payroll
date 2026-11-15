@@ -21,6 +21,11 @@ const EXPENSE_HREF = "/expense";
 // 白い枠で出す(2026-10-12 オーナー依頼)。白地に紺の反転は「選択中のメニュー」と同じ見た目になるので使わない
 const APP_SWITCH_CLASS =
   "border border-white/40 bg-[#1b4332] font-bold text-white hover:bg-[#245a43] active:opacity-80";
+
+// 入店管理アプリ(同じアドレスの /visit。2026-11-15)。経費と同じく <a> で開き、入店管理のテーマ色(えんじ)の地に白い枠
+const VISIT_HREF = "/visit";
+const VISIT_SWITCH_CLASS =
+  "border border-white/40 bg-[#5a2342] font-bold text-white hover:bg-[#6e2d52] active:opacity-80";
 // 会社ホームページ(別タブで開く)
 const HOMEPAGE_URL = "https://www.oominami.com";
 
@@ -154,6 +159,11 @@ export function EmployeeSidebarNav({
         <a href={EXPENSE_HREF} className={`${sidebarItemClass} my-1 ${APP_SWITCH_CLASS}`}>
           <ReceiptIcon className="h-6 w-6 shrink-0" />
           経費の入力
+          <SwapIcon className="ml-auto h-5 w-5 shrink-0 opacity-80" />
+        </a>
+        <a href={VISIT_HREF} className={`${sidebarItemClass} my-1 ${VISIT_SWITCH_CLASS}`}>
+          <DoorIcon className="h-6 w-6 shrink-0" />
+          入店の受付
           <SwapIcon className="ml-auto h-5 w-5 shrink-0 opacity-80" />
         </a>
 
@@ -361,6 +371,15 @@ export function EmployeeNav({
             >
               <ReceiptIcon className="h-5 w-5 shrink-0" />
               経費の入力
+              <SwapIcon className="ml-auto h-5 w-5 shrink-0 opacity-80" />
+            </a>
+            <a
+              href={VISIT_HREF}
+              onClick={() => setMenuOpen(false)}
+              className={`flex items-center gap-2 px-4 py-3 text-base ${VISIT_SWITCH_CLASS}`}
+            >
+              <DoorIcon className="h-5 w-5 shrink-0" />
+              入店の受付
               <SwapIcon className="ml-auto h-5 w-5 shrink-0 opacity-80" />
             </a>
             {/* ログアウトはアカウント設定の最下部へ移設(2026-10-28) */}
@@ -710,6 +729,25 @@ function PlayCircleIcon({ className }: { className?: string }) {
     >
       <circle cx="12" cy="12" r="9" />
       <path d="M10 8.5v7l5.5-3.5z" />
+    </svg>
+  );
+}
+
+/** 入店管理へのリンク用アイコン(扉) */
+function DoorIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 21V4a1 1 0 0 1 1-1h9v18M15 3l4 1.5V21M3 21h18" />
+      <circle cx="12" cy="12.5" r="0.9" fill="currentColor" />
     </svg>
   );
 }

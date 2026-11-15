@@ -12,13 +12,22 @@
 import { default as handler } from "./.open-next/worker.js";
 
 const EXPENSE_PREFIX = "/expense";
+// 入店管理(oominami-visit。2026-11-15)。経費管理と同じ作りで /visit と /visit/* をサービスバインディング VISIT で中継する
+const VISIT_PREFIX = "/visit";
 
-type Env = { EXPENSE?: { fetch(request: Request): Promise<Response> } };
+type Service = { fetch(request: Request): Promise<Response> };
+type Env = { EXPENSE?: Service; VISIT?: Service };
+
+const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
 
 const worker = {
   async fetch(request: Request, env: Env, ctx: unknown): Promise<Response> {
     const { pathname } = new URL(request.url);
-    if (pathname === EXPENSE_PREFIX || pathname.startsWith(`${EXPENSE_PREFIX}/`)) {
+    if (under(pathname, VISIT_PREFIX)) {
+      if (!env.VISIT) return new Response("入店管理に接続できません", { status: 503 });
+      return env.VISIT.fetch(request);
+    }
+    if (under(pathname, EXPENSE_PREFIX)) {
       if (!env.EXPENSE) return new Response("経費管理に接続できません", { status: 503 });
       return env.EXPENSE.fetch(request);
     }

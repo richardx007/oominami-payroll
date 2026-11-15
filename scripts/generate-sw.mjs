@@ -100,8 +100,10 @@ function escapeHtml(s) {
 function recoveryPage(url, status, detail) {
   const path = new URL(url).pathname;
   const isExpense = path === "/expense" || path.startsWith("/expense/");
-  const home = isExpense ? "/expense/" : "/";
-  const color = isExpense ? "#1b4332" : "#152449";
+  // 入店管理(/visit。2026-11-15)。入店管理の SW の範囲外(/visit ちょうど)はここが受け持つ
+  const isVisit = path === "/visit" || path.startsWith("/visit/");
+  const home = isExpense ? "/expense/" : isVisit ? "/visit/" : "/";
+  const color = isExpense ? "#1b4332" : isVisit ? "#5a2342" : "#152449";
   const time = new Date().toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" });
   const html =
     '<!doctype html><html lang="ja"><head><meta charset="utf-8">' +
