@@ -13,7 +13,7 @@ export type DeviceRow = {
   owner_name: string;
   owner_is_admin: boolean;
   is_me: boolean;
-  app: "payroll" | "business";
+  app: "payroll" | "business" | "visit";
   label: string;
   status: "pending" | "approved" | "revoked";
   approved_how: "existing" | "admin" | "invite" | "code" | "handoff" | null;
@@ -23,7 +23,7 @@ export type DeviceRow = {
   last_seen_at: string;
 };
 
-const APP_LABEL = { payroll: "給与", business: "経費" } as const;
+const APP_LABEL = { payroll: "給与", business: "経費", visit: "入店" } as const;
 
 /**
  * 画面の1行 = 記録1件(端末の合言葉1つ)。iPhone はホーム画面アプリと Safari で Cookie が別なので記録上は別件になり、
@@ -141,7 +141,7 @@ export function DevicesView({ devices }: { devices: DeviceRow[] }) {
                       ) : (
                         app
                       )}
-                      {d.app === "business" && <span className="ml-1 text-xs text-gray-400">(経費)</span>}
+                      {d.app !== "payroll" && <span className="ml-1 text-xs text-gray-400">({APP_LABEL[d.app]})</span>}
                     </td>
                     <td className={cell}>
                       <StatusBadge status={d.status} />

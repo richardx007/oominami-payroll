@@ -221,6 +221,10 @@ psql "<新プロジェクトの接続文字列>" -f data.sql
      （Vault に `notify_business_calendar_url` を登録してから cron 登録）
    - シフト開始前通知 `shift-reminders`: `20260926030000_shift_start_reminder.sql` 末尾の `cron.schedule(...)` を実行
      （Vault は未打刻通知の `notify_secret` / `notify_url` を流用するので追加登録は不要）
+   - 入店管理の通知 `visit-notify`(2026-11-15〜): 入店管理のリポジトリ `richardx007/oominami-visit` の
+     `supabase/migrations/20261115120000_visit_initial.sql` 末尾の手順。Vault に `visit_notify_secret`(新しく乱数で作る)・
+     `visit_notify_url` を登録してから cron 登録。**入店管理の Worker の Secret `VISIT_NOTIFY_SECRET` も同じ値に登録し直す**
+     (§5)。定時の人数報告をオフにしてある間は、要望・クレーム・上限/下限の通知だけが動く
 
 ---
 
@@ -233,6 +237,10 @@ psql "<新プロジェクトの接続文字列>" -f data.sql
 2. デプロイ後、**Worker の Domains タブで Production の `*.workers.dev` トグルをオン**
    にしないと URL が有効にならない（既定はオフ）
 3. **Secret（暗号化）** を登録: `GMAIL_APP_PASSWORD`
+   - 入店管理の Worker(`oominami-visit`)を作り直すときは、給与管理より**先に**デプロイし(給与管理の
+     サービスバインディング `VISIT` が参照するため)、Secret `VAPID_PRIVATE_KEY`(給与管理と同じ値)・
+     `VISIT_NOTIFY_SECRET`(Vault の `visit_notify_secret` と同じ値)を登録する。
+     `! pbpaste | npx wrangler secret put <名前>` の形で入れる(`!` のまま `wrangler secret put` すると空の値が登録される)
 4. 環境変数は `wrangler.jsonc` の `vars` に入っているので自動で入る
 5. デプロイ後、**Supabase の Site URL / Redirect URLs を新しいURLに合わせる**（§4-1）
 
@@ -248,6 +256,8 @@ psql "<新プロジェクトの接続文字列>" -f data.sql
 - GitHub の **Personal Access Token**（バックアップ用。再発行も可能）
 - Supabase Storage の **S3 アクセスキー**（レシートのバックアップ用。§2.3。再発行も可能）
 - レシートのコピー先の **店用 Google アカウント**のログイン情報（ドライブのトークンは §2.3 の手順で作り直せる）
+- 入店管理の **要望・クレームの合言葉**(オーナーが決めたもの。**これが無いと本文は誰にも読めない**。
+  バックアップに入っているのは暗号文と、合言葉で暗号化した鍵だけ)
 - Supabase / Cloudflare / GitHub の各アカウント情報
 
 ---

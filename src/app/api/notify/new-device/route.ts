@@ -48,7 +48,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const ownerName = payload.owner_name ?? "従業員";
-  const appName = payload.app === "business" ? "経費管理" : "給与管理";
+  const appName = payload.app === "business" ? "経費管理" : payload.app === "visit" ? "入店管理" : "給与管理";
   const subscriptions = payload.subscriptions ?? [];
   if (subscriptions.length === 0) {
     return Response.json({ ok: true, sent: 0 });

@@ -4144,6 +4144,15 @@ Googleカレンダー＋旧アプリ `oominami-calendar` での運用を、こ�
 - DB(同じ Supabase)には入店管理の表・関数 `visit_*` を追加済み(入店管理のリポジトリのマイグレーション)。給与管理の表・関数は変えていない。
 - ⚠️ `npm run lint` は、今回の変更と関係のない既存のエラー 1 件で失敗する: `.claude/skills/print-and-pdf-download/assets/PrintablePanel.tsx` の `react-hooks/set-state-in-effect`(スキルの見本のファイル。アプリには入らない。main の時点からある)。オーナーの了承を得て、直さずにコミット・デプロイした。**あとで直す**(今回変えたファイルは lint を通る。test 189 件・build は通る)。
 
+### 2026-11-15 その2(端末承認制に入店管理 'visit' を足す。ブランチ `feature/visit-device-app`)
+- 入店管理は端末を `p_app: "payroll"` で登録していたため、端末の一覧・新しい端末の通知で「給与」と出ていた。
+- マイグレーション `20261115140000_device_app_visit.sql`: `trusted_devices_app_check` に `'visit'`、`device_register` の p_app の確認に `'visit'`。
+  `device_register` の本体は**本番の定義をそのまま写した**(リポジトリの過去のマイグレーションの定義とは細部が違い、どれとも一致しなかった。本番の本体と空白を除いて md5 一致を確認)。
+- 画面: `admin/devices/ui.tsx` に `visit: "入店"`(一覧に「(入店)」)、`api/notify/new-device/route.ts` で通知の文面を「入店管理」に。
+- `docs/disaster-recovery.md` に入店管理の Vault・cron・Worker の Secret・要望・クレームの合言葉の扱いを追記。
+- 順番: ① DB に適用 → ② このブランチを main へ(自動デプロイ)→ ③ 入店管理のブランチ `feature/device-app-visit`(`p_app: "visit"`)をデプロイ。③を先にすると端末の登録が「app が不正です」で失敗する。
+- 適用前のバックアップ: 2026-11-15 21:49 JST に手動実行(`backup: 2026-11-15`。入店管理の表も含む)。
+
 ## 7. すぐ使えるコマンド集
 
 ```bash
