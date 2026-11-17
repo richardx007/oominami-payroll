@@ -21,6 +21,8 @@ const eslintConfig = defineConfig([
     ".wrangler/**",
     // 解説動画の制作ツール（アプリとは別の Node スクリプトと HTML。tools/guide-movies/README.md）
     "tools/**",
+    // Claude Code のスキル(見本のコード。アプリからは import しない)
+    ".claude/**",
   ]),
 ]);
 
