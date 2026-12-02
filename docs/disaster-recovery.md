@@ -29,7 +29,7 @@
 
 ## 2. 毎日のバックアップ（自動）
 
-`.github/workflows/backup.yml` が毎日 JST 03:00 に実行され、
+`.github/workflows/backup.yml` が毎日 JST 00:17 に実行され、
 プライベートリポジトリ `oominami-payroll-backups` に以下をコミットする。
 
 | ファイル | 内容 |
