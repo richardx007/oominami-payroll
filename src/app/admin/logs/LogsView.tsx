@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { zebraRowClass } from "@/lib/table";
 import { formatJstDate, formatJstDateWeekday, formatJstTime, jstYmd } from "@/lib/jst-format";
@@ -168,21 +168,34 @@ function searchText(l: LogRow) {
 export function LogsView({ employees }: { employees: EmployeeRef[] }) {
   const [loaded, setLoaded] = useState<LogRow[] | null>(null);
   const [loadError, setLoadError] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    fetchAllLogs().then(
-      (rows) => {
-        if (!cancelled) setLoaded(rows);
-      },
-      (e) => {
-        console.error("[logs]", e);
-        if (!cancelled) setLoadError(true);
-      }
-    );
-    return () => {
-      cancelled = true;
-    };
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  // 再読み込みのボタン(2026-12-06 依頼。入店管理の操作ログと同じ)。読んでいる間はアイコンが回る
+  const [reloading, setReloading] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const rows = await fetchAllLogs();
+      setLoaded(rows);
+      setLoadError(false);
+      setLoadedAt(new Date());
+    } catch (e) {
+      console.error("[logs]", e);
+      setLoadError(true);
+    }
   }, []);
+  useEffect(() => {
+    // 初回の読み込み(画面を開いたとき)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+  const reloadNow = async () => {
+    if (reloading) return;
+    setReloading(true);
+    try {
+      await load();
+    } finally {
+      setReloading(false);
+    }
+  };
   const logs = loaded ?? NO_LOGS;
 
   const employeeIds = useMemo(() => new Set(employees.map((e) => e.id)), [employees]);
@@ -246,6 +259,41 @@ export function LogsView({ employees }: { employees: EmployeeRef[] }) {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="mr-auto">
+          <h1 className="text-xl font-bold">操作ログ</h1>
+          <p className="mt-1 text-sm text-gray-500">
+            ログイン・パスワード設定・メール送信・エラーなどの操作履歴です(新しい順、90日で自動削除)。
+          </p>
+        </div>
+        {loadedAt && (
+          <span className="text-xs tabular-nums text-gray-500">{formatJstTime(loadedAt.toISOString())} 更新</span>
+        )}
+        {/* アイコンだけ(入店管理の操作ログと同じ) */}
+        <button
+          type="button"
+          onClick={reloadNow}
+          disabled={reloading}
+          aria-label={reloading ? "読み込み中" : "再読み込み"}
+          title="再読み込み"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-blue-300 bg-white text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+        >
+          <svg
+            aria-hidden
+            viewBox="0 0 24 24"
+            className={`h-5 w-5 ${reloading ? "animate-spin" : ""}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <path d="M21 3v6h-6" />
+          </svg>
+        </button>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-sm text-gray-500" htmlFor="log-category">
           カテゴリ:

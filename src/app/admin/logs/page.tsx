@@ -15,13 +15,7 @@ export default async function LogsPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4">
-      <div>
-        <h1 className="text-xl font-bold">操作ログ</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          ログイン・パスワード設定・メール送信・エラーなどの操作履歴です(新しい順、90日で自動削除)。
-        </p>
-      </div>
-
+      {/* 見出しは再読み込みボタンと同じ行に置くため LogsView 側 */}
       <LogsView employees={employees ?? []} />
     </div>
   );
