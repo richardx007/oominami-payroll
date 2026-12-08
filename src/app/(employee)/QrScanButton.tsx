@@ -108,9 +108,20 @@ function QrScanner({ onClose }: { onClose: () => void }) {
         if (!code) return;
         const type = parseClockQr(code.data, window.location.origin);
         if (type) {
+          // 出勤・退勤のQRは掲示用A4に並んで印刷されているため、両方が写ると先に読めた方
+          // (= 意図しない方)で打刻画面が開いてしまう(2026-12-08 出勤QRをかざして退勤画面になった件)。
+          // 読めたQRを白で塗りつぶして読み直し、もう1つ見つかったら進まずに片方だけ写すよう促す
+          if (seesOtherClockQr(ctx, code.location, type, w, h, jsQR)) {
+            setHint("QRコードが2つ写っています。近づいて、読み取りたい方だけを枠に入れてください。");
+            clearTimeout(hintTimer);
+            hintTimer = setTimeout(() => setHint(null), 2500);
+            return;
+          }
           stop();
           setOpening(true);
-          router.push(`/clock?type=${type}&from=${encodeURIComponent(pathname)}`);
+          router.push(
+            `/clock?type=${type}&from=${encodeURIComponent(pathname)}&via=scan`
+          );
         } else {
           setHint("出退勤のQRコードではありません。");
           clearTimeout(hintTimer);
@@ -165,6 +176,64 @@ function QrScanner({ onClose }: { onClose: () => void }) {
       </div>
     </div>
   );
+}
+
+type Point = { x: number; y: number };
+type QrLocation = {
+  topLeftCorner: Point;
+  topRightCorner: Point;
+  bottomRightCorner: Point;
+  bottomLeftCorner: Point;
+};
+
+/** 読み取れたQRの範囲を、周りの余白(クワイエットゾーン)まで少し広げて白で塗る */
+function maskCode(ctx: CanvasRenderingContext2D, loc: QrLocation) {
+  const corners = [
+    loc.topLeftCorner,
+    loc.topRightCorner,
+    loc.bottomRightCorner,
+    loc.bottomLeftCorner,
+  ];
+  const cx = corners.reduce((a, p) => a + p.x, 0) / 4;
+  const cy = corners.reduce((a, p) => a + p.y, 0) / 4;
+  const grow = 1.25;
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  corners.forEach((p, i) => {
+    const x = cx + (p.x - cx) * grow;
+    const y = cy + (p.y - cy) * grow;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.closePath();
+  ctx.fill();
+}
+
+/**
+ * 読めたQRを塗りつぶして読み直し、反対側(出勤なら退勤)の出退勤QRも写っているかを調べる。
+ * 掲示用A4の下にある「アプリのインストール」QRなど、出退勤以外のQRが写っているだけなら止めない。
+ * 追加の解析は出退勤QRが読めたときだけ(最大2回)なので、普段の読み取りの重さは変わらない。
+ */
+function seesOtherClockQr(
+  ctx: CanvasRenderingContext2D,
+  loc: QrLocation,
+  type: "in" | "out",
+  w: number,
+  h: number,
+  jsQR: typeof import("jsqr").default
+): boolean {
+  let current = loc;
+  for (let i = 0; i < 2; i++) {
+    maskCode(ctx, current);
+    const next = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, {
+      inversionAttempts: "dontInvert",
+    });
+    if (!next) return false;
+    const t = parseClockQr(next.data, window.location.origin);
+    if (t && t !== type) return true;
+    current = next.location;
+  }
+  return false;
 }
 
 function CameraIcon({ className }: { className?: string }) {

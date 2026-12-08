@@ -6,10 +6,10 @@ import { ClockConfirm } from "./ui";
 export default async function ClockPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string; from?: string }>;
+  searchParams: Promise<{ type?: string; from?: string; via?: string }>;
 }) {
   const employee = await requireEmployee();
-  const { type, from } = await searchParams;
+  const { type, from, via } = await searchParams;
   const clockType: "in" | "out" = type === "out" ? "out" : "in";
   // 戻り先。アプリのメニューから開いた場合のみ付く(QRから開いた場合は無し)。
   // オープンリダイレクトを避けるため、自サイト内の単純なパスだけを許可する
@@ -18,6 +18,12 @@ export default async function ClockPage({
     from && /^\/[A-Za-z0-9\-_/]*$/.test(from) && !from.startsWith("//")
       ? from
       : null;
+  // 操作ログ用: どこから開いたか(アプリのメニュー / アプリ内のQR読み取り / 標準カメラ)。打刻の判定には使わない
+  const openedVia: "menu" | "scan" | "camera" = backHref
+    ? via === "scan"
+      ? "scan"
+      : "menu"
+    : "camera";
 
   const supabase = await createClient();
   // app_settings は管理者のみ SELECT 可のため、関数経由で取得する
@@ -77,6 +83,7 @@ export default async function ClockPage({
       adminEmail={contact.get("gmail_user") ?? ""}
       companyName={contact.get("company_name") ?? ""}
       backHref={backHref}
+      openedVia={openedVia}
     />
   );
 }

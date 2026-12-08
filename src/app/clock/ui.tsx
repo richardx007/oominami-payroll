@@ -56,6 +56,7 @@ export function ClockConfirm({
   adminEmail,
   companyName,
   backHref,
+  openedVia,
 }: {
   employeeName: string;
   type: "in" | "out";
@@ -66,6 +67,8 @@ export function ClockConfirm({
   companyName: string;
   /** 戻り先のパス。アプリのメニューから開いたときのみ渡る(QRから開いた場合は null) */
   backHref?: string | null;
+  /** 操作ログ用。どこから打刻画面を開いたか */
+  openedVia?: "menu" | "scan" | "camera";
 }) {
   // ハンバーガーメニューの「管理者へ✉️」と同じ mailto:(件名・本文を自動生成)
   const mailtoHref = `mailto:${adminEmail}?subject=${encodeURIComponent(
@@ -159,6 +162,7 @@ export function ClockConfirm({
         // 操作ログに「アプリメニュー / 標準カメラから」「PWA / ブラウザ」を残す
         // (2026-10-26。以前は画面を開いた時点で別に記録していたが、件数が多いのでやめた)
         from_menu: backHref != null,
+        opened_via: openedVia,
         standalone: readStandalone(),
       });
       setResult(res);
@@ -169,7 +173,12 @@ export function ClockConfirm({
         message: "打刻に失敗しました: " + msg,
       });
       // サーバーに届かなかった失敗はサーバー側にログが残らないので、届くなら後から記録する
-      reportClockError({ type, message: msg }).catch(() => {});
+      reportClockError({
+        type,
+        message: msg,
+        opened_via: openedVia,
+        standalone: readStandalone(),
+      }).catch(() => {});
     } finally {
       setPending(false);
     }

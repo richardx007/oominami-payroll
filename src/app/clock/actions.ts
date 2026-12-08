@@ -36,8 +36,36 @@ export type ClockInput = {
   // 操作ログ用(2026-10-26)。どこから打刻画面を開いたか(アプリのメニュー / 標準カメラでQRを読んだ)と、
   // ホーム画面アプリ(PWA)かブラウザか。打刻の判定には使わない
   from_menu?: boolean;
+  /** 2026-12-08 追加。アプリのメニュー / アプリ内のQR読み取り / 標準カメラ(from_menu より優先) */
+  opened_via?: "menu" | "scan" | "camera";
   standalone?: boolean;
 };
+
+/**
+ * 操作ログの末尾に付ける「どこから開いたか・PWAかブラウザか」。打刻失敗にも付ける
+ * (2026-12-08: 出勤QRをかざしたのに退勤画面になった件で、メニューの押し間違いか
+ * アプリ内QRの読み違いかを失敗ログから区別できなかったため)
+ */
+function routeNote(input: {
+  from_menu?: boolean;
+  opened_via?: string;
+  standalone?: boolean;
+}): string {
+  const via =
+    input.opened_via === "scan"
+      ? "アプリ内QR"
+      : input.opened_via === "menu"
+        ? "アプリメニュー"
+        : input.opened_via === "camera"
+          ? "標準カメラから"
+          : typeof input.from_menu === "boolean" // 更新前の画面から送られた場合
+            ? input.from_menu
+              ? "アプリメニュー"
+              : "標準カメラから"
+            : null;
+  if (!via || typeof input.standalone !== "boolean") return "";
+  return ` (${via}・${input.standalone ? "PWA" : "ブラウザ"})`;
+}
 
 /** 交通費が「手段・区間1・区間2・金額(>0)」まで揃っているか(揃った時のみ保存する) */
 function transportFields(input: ClockInput) {
@@ -231,7 +259,7 @@ export async function punchClock(input: ClockInput): Promise<ClockResult> {
     d: date,
   });
   if (periodOpen === false) {
-    await logActivity("打刻失敗", `${employee.name} ${type === "in" ? "出勤" : "退勤"}: 締め済みの期間(${date})`);
+    await logActivity("打刻失敗", `${employee.name} ${type === "in" ? "出勤" : "退勤"}: 締め済みの期間(${date})${routeNote(input)}`);
     return {
       ok: false,
       message: "既に今月は締められています。管理者にご連絡ください。",
@@ -250,7 +278,7 @@ export async function punchClock(input: ClockInput): Promise<ClockResult> {
       .maybeSingle();
     if (existing?.start_time) {
       // 退勤時に出勤QRを読んだ場合など。記録が残らないと後から原因を追えないため記録する
-      await logActivity("打刻失敗", `${employee.name} 出勤: 本日はすでに出勤打刻済み(${existing.start_time.slice(0, 5)})`);
+      await logActivity("打刻失敗", `${employee.name} 出勤: 本日はすでに出勤打刻済み(${existing.start_time.slice(0, 5)})${routeNote(input)}`);
       return {
         ok: false,
         message: "本日はすでに出勤打刻済みです。退勤時に退勤QRを読み取ってください。",
@@ -309,7 +337,7 @@ export async function punchClock(input: ClockInput): Promise<ClockResult> {
       target = todayEntry ?? null;
     }
     if (!target) {
-      await logActivity("打刻失敗", `${employee.name} 退勤: 出勤記録が見つからない(${date})`);
+      await logActivity("打刻失敗", `${employee.name} 退勤: 出勤記録が見つからない(${date})${routeNote(input)}`);
       return {
         ok: false,
         message: "本日の出勤記録が見つかりません。先に出勤QRを読み取ってください。",
@@ -370,11 +398,7 @@ export async function punchClock(input: ClockInput): Promise<ClockResult> {
           : ` (${locationNote(distance_m, input.accuracy)})`
     }${
       location_denied && hasBase ? " (位置なし)" : ""
-    }${
-      typeof input.from_menu === "boolean" && typeof input.standalone === "boolean"
-        ? ` (${input.from_menu ? "アプリメニュー" : "標準カメラから"}・${input.standalone ? "PWA" : "ブラウザ"})`
-        : ""
-    }`
+    }${routeNote(input)}`
   );
   revalidatePath("/timesheet");
 
@@ -398,9 +422,17 @@ export async function punchClock(input: ClockInput): Promise<ClockResult> {
  * 打刻ボタンを押したがサーバーの処理まで届かなかった(通信の失敗・アプリ更新直後の古い画面など)ことを、
  * 後から記録する。通信が戻っていないとこれも届かないので、あくまで補助。
  */
-export async function reportClockError(input: { type: string; message: string }): Promise<void> {
+export async function reportClockError(input: {
+  type: string;
+  message: string;
+  opened_via?: string;
+  standalone?: boolean;
+}): Promise<void> {
   const employee = await requireEmployee();
   const type = input.type === "out" ? "退勤" : "出勤";
-  await logActivity("打刻失敗", `${employee.name} ${type}: 送信できなかった(${String(input.message).slice(0, 200)})`);
+  await logActivity(
+    "打刻失敗",
+    `${employee.name} ${type}: 送信できなかった(${String(input.message).slice(0, 200)})${routeNote(input)}`
+  );
 }
 
