@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { sendRegisterLink } from "./actions";
+import { RETRY_MESSAGE, withTimeout } from "@/lib/submit-retry";
 
 export default function RegisterPage() {
   const [email, setEmail] = useState("");
@@ -12,20 +13,26 @@ export default function RegisterPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError(null);
     setLoading(true);
 
-    const fd = new FormData();
-    fd.set("email", email);
-    const res = await sendRegisterLink(fd);
-
-    if (!res.ok) {
-      setError(res.message);
+    // Error 1102 で打ち切られる・通信が切れると「送信中...」のまま止まっていた(2026-10-28)。
+    // 失敗も時間切れも受け止めて、押し直せるようにする(lib/submit-retry.ts)
+    try {
+      const fd = new FormData();
+      fd.set("email", email);
+      const res = await withTimeout(sendRegisterLink(fd));
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      setDone(true);
+    } catch {
+      setError(RETRY_MESSAGE);
+    } finally {
       setLoading(false);
-      return;
     }
-
-    setDone(true);
   }
 
   if (done) {
