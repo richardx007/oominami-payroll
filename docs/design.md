@@ -2712,7 +2712,7 @@ PDF添付を実装した直後、テスト送信を実行すると「This page c
 
 従業員要望「自分のシフトをカレンダーアプリで見たい」への対応。Yahoo!カレンダーは外部からの取り込み口が
 全て閉じている（インポート無し・CalDAV終了・API非公開）ため対象外とし、iPhone標準カレンダー／
-Googleカレンダー等で購読できる **従業員ごとの ICS 購読フィード** とした（経緯は handover.md）。
+Googleカレンダー等で購読できる **従業員ごとの ICS 購読フィード** とした（経緯は handover-history.md）。
 
 ### 22.1 仕組み
 - URL: `<NEXT_PUBLIC_SITE_URL>/api/ics/<token>.ics`（`/api` は middleware で公開）。登録ボタンは `webcal://` に置換して使う。
