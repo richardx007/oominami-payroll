@@ -261,10 +261,11 @@ jobs:
             if [ -z "${!v:-}" ]; then echo "Secrets が未設定です: $v" >&2; exit 1; fi
           done
           if [ -n "${RCLONE_CONFIG_GDRIVE_CLIENT_ID:-}" ]; then DEST="$DEST_OWN"; fi
-          # 新しい rclone の `rclone authorize "drive" "<base64>"` はトークンを base64 にして出すので、JSON でなければ戻す
+          # `rclone authorize "drive" "<base64>"` は {"token":"<トークンのJSON>"} を base64(末尾の = なし)にして出す。
+          # JSON でなければ、それを戻してトークンの部分を取り出す
           case "$RCLONE_CONFIG_GDRIVE_TOKEN" in
             \{*) ;;
-            *) RCLONE_CONFIG_GDRIVE_TOKEN=$(printf %s "$RCLONE_CONFIG_GDRIVE_TOKEN" | base64 -d)
+            *) RCLONE_CONFIG_GDRIVE_TOKEN=$(python3 -c 'import base64,json,os; s="".join(os.environ["RCLONE_CONFIG_GDRIVE_TOKEN"].split()); d=json.loads(base64.b64decode(s+"="*(-len(s)%4))); print(d["token"] if "token" in d else json.dumps(d))')
                echo "::add-mask::$RCLONE_CONFIG_GDRIVE_TOKEN"
                export RCLONE_CONFIG_GDRIVE_TOKEN ;;
           esac
@@ -340,10 +341,11 @@ jobs:
           fi
           # ドライブにあるものだけを消す
           if [ -n "${RCLONE_CONFIG_GDRIVE_CLIENT_ID:-}" ]; then DEST="$DEST_OWN"; fi
-          # 新しい rclone の `rclone authorize "drive" "<base64>"` はトークンを base64 にして出すので、JSON でなければ戻す
+          # `rclone authorize "drive" "<base64>"` は {"token":"<トークンのJSON>"} を base64(末尾の = なし)にして出す。
+          # JSON でなければ、それを戻してトークンの部分を取り出す
           case "$RCLONE_CONFIG_GDRIVE_TOKEN" in
             \{*) ;;
-            *) RCLONE_CONFIG_GDRIVE_TOKEN=$(printf %s "$RCLONE_CONFIG_GDRIVE_TOKEN" | base64 -d)
+            *) RCLONE_CONFIG_GDRIVE_TOKEN=$(python3 -c 'import base64,json,os; s="".join(os.environ["RCLONE_CONFIG_GDRIVE_TOKEN"].split()); d=json.loads(base64.b64decode(s+"="*(-len(s)%4))); print(d["token"] if "token" in d else json.dumps(d))')
                echo "::add-mask::$RCLONE_CONFIG_GDRIVE_TOKEN"
                export RCLONE_CONFIG_GDRIVE_TOKEN ;;
           esac

@@ -3869,4 +3869,6 @@ Googleカレンダー＋旧アプリ `oominami-calendar` での運用を、こ�
   旧フォルダは残す。手順は `docs/disaster-recovery.md` §2.3「自分用のクライアントIDの作り方」。
 - 12/14 13:52 の手動実行で `failed to create oauth client: invalid character 'e'`。新しい rclone の `rclone authorize "drive" "<base64>"` は
   トークンを base64（`eyJ...`）で出すため。`backup.yml` で JSON でなければ base64 を戻してから使うようにした。
+- 続けて `token expired and there's no refresh token`。rclone の出力は `{"token":"<トークンのJSON>"}` を base64（末尾の = なし）にしたもので、
+  base64 を戻すだけでは足りなかった。`token` の中身を取り出すように直した。
 
