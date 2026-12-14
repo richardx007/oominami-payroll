@@ -3871,4 +3871,5 @@ Googleカレンダー＋旧アプリ `oominami-calendar` での運用を、こ�
   トークンを base64（`eyJ...`）で出すため。`backup.yml` で JSON でなければ base64 を戻してから使うようにした。
 - 続けて `token expired and there's no refresh token`。rclone の出力は `{"token":"<トークンのJSON>"}` を base64（末尾の = なし）にしたもので、
   base64 を戻すだけでは足りなかった。`token` の中身を取り出すように直した。
+- 12/14 14:03 の手動実行で成功（新フォルダへ 239件 / 46.0MB、Supabase 側 239件、期限切れの削除 0件）。
 
