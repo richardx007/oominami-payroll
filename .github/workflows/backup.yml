@@ -261,6 +261,13 @@ jobs:
             if [ -z "${!v:-}" ]; then echo "Secrets が未設定です: $v" >&2; exit 1; fi
           done
           if [ -n "${RCLONE_CONFIG_GDRIVE_CLIENT_ID:-}" ]; then DEST="$DEST_OWN"; fi
+          # 新しい rclone の `rclone authorize "drive" "<base64>"` はトークンを base64 にして出すので、JSON でなければ戻す
+          case "$RCLONE_CONFIG_GDRIVE_TOKEN" in
+            \{*) ;;
+            *) RCLONE_CONFIG_GDRIVE_TOKEN=$(printf %s "$RCLONE_CONFIG_GDRIVE_TOKEN" | base64 -d)
+               echo "::add-mask::$RCLONE_CONFIG_GDRIVE_TOKEN"
+               export RCLONE_CONFIG_GDRIVE_TOKEN ;;
+          esac
           echo "コピー先: $DEST"
           SRC_COUNT=$(rclone size "$SRC" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["count"])')
           rclone copy "$SRC" "$DEST" --ignore-existing --stats-one-line --stats 0 -v 2>&1 | tail -n 20
@@ -333,6 +340,13 @@ jobs:
           fi
           # ドライブにあるものだけを消す
           if [ -n "${RCLONE_CONFIG_GDRIVE_CLIENT_ID:-}" ]; then DEST="$DEST_OWN"; fi
+          # 新しい rclone の `rclone authorize "drive" "<base64>"` はトークンを base64 にして出すので、JSON でなければ戻す
+          case "$RCLONE_CONFIG_GDRIVE_TOKEN" in
+            \{*) ;;
+            *) RCLONE_CONFIG_GDRIVE_TOKEN=$(printf %s "$RCLONE_CONFIG_GDRIVE_TOKEN" | base64 -d)
+               echo "::add-mask::$RCLONE_CONFIG_GDRIVE_TOKEN"
+               export RCLONE_CONFIG_GDRIVE_TOKEN ;;
+          esac
           rclone lsf -R --files-only "$DEST" > drive.txt
           grep -Fxf drive.txt targets.txt > deletable.txt || true
           DELETABLE=$(grep -c . deletable.txt || true)

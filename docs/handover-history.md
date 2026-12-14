@@ -3867,4 +3867,6 @@ Googleカレンダー＋旧アプリ `oominami-calendar` での運用を、こ�
 - オーナー判断で自分用の OAuth クライアントIDに切り替える。`backup.yml` の receipts ジョブに `GDRIVE_CLIENT_ID` / `GDRIVE_CLIENT_SECRET` を渡し、
   設定されていればコピー先を新フォルダ `oominami-receipts-backup/expense-receipts` にする（`drive.file` では別クライアントが作った旧フォルダが見えないため）。
   旧フォルダは残す。手順は `docs/disaster-recovery.md` §2.3「自分用のクライアントIDの作り方」。
+- 12/14 13:52 の手動実行で `failed to create oauth client: invalid character 'e'`。新しい rclone の `rclone authorize "drive" "<base64>"` は
+  トークンを base64（`eyJ...`）で出すため。`backup.yml` で JSON でなければ base64 を戻してから使うようにした。
 

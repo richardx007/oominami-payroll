@@ -140,7 +140,7 @@ Secrets に `GDRIVE_CLIENT_ID` が無いときは、rclone 標準の共有クラ
 | `SUPABASE_S3_ACCESS_KEY_ID` | Supabase ダッシュボード > Project Settings > **Storage** > S3 Connection > **New access key** の Access key ID |
 | `SUPABASE_S3_SECRET_ACCESS_KEY` | 同上の Secret access key（**作成時に一度しか表示されない**） |
 | `GDRIVE_CLIENT_ID` / `GDRIVE_CLIENT_SECRET` | 自分用の Google OAuth クライアント（下の「自分用のクライアントIDの作り方」）。未設定なら共有クライアントIDになる |
-| `GDRIVE_RCLONE_TOKEN` | 手元の Mac で `rclone authorize "drive" "$(printf '{"scope":"drive.file","client_id":"%s","client_secret":"%s"}' '<クライアントID>' '<シークレット>' \| base64)"` を実行 → ブラウザで**店用の Google アカウント**でログイン・許可 → 表示された `{"access_token":...}` の JSON 全体。**トークンはクライアントIDごと**なので、クライアントIDを替えたら取り直す（共有クライアントIDのときは `rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ"`） |
+| `GDRIVE_RCLONE_TOKEN` | 手元の Mac で `rclone authorize "drive" "$(printf '{"scope":"drive.file","client_id":"%s","client_secret":"%s"}' '<クライアントID>' '<シークレット>' \| base64)"` を実行 → ブラウザで**店用の Google アカウント**でログイン・許可 → 表示された `{"access_token":...}` の JSON 全体（新しい rclone は `eyJ...` の base64 で出す。そのまま登録してよい。`backup.yml` が戻して使う）。**トークンはクライアントIDごと**なので、クライアントIDを替えたら取り直す（共有クライアントIDのときは `rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ"`） |
 
 > ⚠️ S3 アクセスキーは RLS を通らず**全バケットを読み書きできる**。GitHub Secrets とパスワードマネージャ以外に置かない。
 > 漏れたらダッシュボードで削除して作り直す。
