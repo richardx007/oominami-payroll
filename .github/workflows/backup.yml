@@ -14,6 +14,9 @@
 #   ── 業務管理(oominami-business)のレシートを Google ドライブへコピーする receipts ジョブ用 ──
 #   SUPABASE_S3_ACCESS_KEY_ID / SUPABASE_S3_SECRET_ACCESS_KEY … Supabase Storage の S3 アクセスキー
 #   GDRIVE_RCLONE_TOKEN  … rclone の Google ドライブ認証トークン(JSON。docs/disaster-recovery.md §2.3)
+#   GDRIVE_CLIENT_ID / GDRIVE_CLIENT_SECRET … 自分用の Google OAuth クライアント(任意。2026-12-14〜)。
+#     未設定なら rclone 標準の共有クライアントIDを使う(世界中で上限を共有するため 403 rateLimitExceeded が起きる)。
+#     設定したら GDRIVE_RCLONE_TOKEN もそのクライアントで取り直すこと。コピー先は DEST_OWN になる
 #
 # 接続文字列は下の DB_HOST/DB_PORT/DB_USER から組み立てる。手で組み立てると
 # ユーザー名の付け忘れ（Session pooler は `postgres.<project-ref>` が必須）や
@@ -224,6 +227,11 @@ jobs:
       S3_REGION: ap-northeast-1
       SRC: supa:expense-receipts
       DEST: gdrive:oominami-backups/expense-receipts
+      # 自分用のクライアントID(Secrets の GDRIVE_CLIENT_ID)を使うときのコピー先。
+      # drive.file の権限では「そのクライアントが作ったファイル」しか見えず、共有クライアントで作った
+      # 上の DEST は見えないため、別の名前のフォルダに入れ直す(上の DEST は消さずに残す。
+      # 保存期間で Supabase から消したレシートの原本はそちらにだけある)
+      DEST_OWN: gdrive:oominami-receipts-backup/expense-receipts
     steps:
       - name: rclone を用意
         run: |
@@ -245,11 +253,15 @@ jobs:
           RCLONE_CONFIG_GDRIVE_TYPE: drive
           RCLONE_CONFIG_GDRIVE_SCOPE: drive.file
           RCLONE_CONFIG_GDRIVE_TOKEN: ${{ secrets.GDRIVE_RCLONE_TOKEN }}
+          RCLONE_CONFIG_GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          RCLONE_CONFIG_GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           for v in RCLONE_CONFIG_SUPA_ACCESS_KEY_ID RCLONE_CONFIG_SUPA_SECRET_ACCESS_KEY RCLONE_CONFIG_GDRIVE_TOKEN; do
             if [ -z "${!v:-}" ]; then echo "Secrets が未設定です: $v" >&2; exit 1; fi
           done
+          if [ -n "${RCLONE_CONFIG_GDRIVE_CLIENT_ID:-}" ]; then DEST="$DEST_OWN"; fi
+          echo "コピー先: $DEST"
           SRC_COUNT=$(rclone size "$SRC" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["count"])')
           rclone copy "$SRC" "$DEST" --ignore-existing --stats-one-line --stats 0 -v 2>&1 | tail -n 20
           SIZE_JSON=$(rclone size "$DEST" --json)
@@ -300,6 +312,8 @@ jobs:
           RCLONE_CONFIG_GDRIVE_TYPE: drive
           RCLONE_CONFIG_GDRIVE_SCOPE: drive.file
           RCLONE_CONFIG_GDRIVE_TOKEN: ${{ secrets.GDRIVE_RCLONE_TOKEN }}
+          RCLONE_CONFIG_GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          RCLONE_CONFIG_GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           if [ -z "${DB_URL:-}" ]; then
@@ -318,6 +332,7 @@ jobs:
             exit 0
           fi
           # ドライブにあるものだけを消す
+          if [ -n "${RCLONE_CONFIG_GDRIVE_CLIENT_ID:-}" ]; then DEST="$DEST_OWN"; fi
           rclone lsf -R --files-only "$DEST" > drive.txt
           grep -Fxf drive.txt targets.txt > deletable.txt || true
           DELETABLE=$(grep -c . deletable.txt || true)

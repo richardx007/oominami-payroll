@@ -3859,3 +3859,12 @@ Googleカレンダー＋旧アプリ `oominami-calendar` での運用を、こ�
 - 確認: 手元の本番ビルド(`next start`)を Playwright で開き、①初回登録の送信に 1102 風の HTML(503)を返す ②ログインの Supabase への通信を失敗させる
   ③「パスワードを忘れたら」に 1102 風の HTML ④初回登録の送信に返事をしない(30秒後)で、どれもボタンが戻って赤字の案内が出ることを確かめた。
   実際の 1102 での表示は、次に起きたときにオーナーに見てもらう(**未確認**)。
+
+### 2026-12-14（レシートの Google ドライブへのバックアップが 403 rateLimitExceeded で失敗。オーナー報告）
+- 12/13 14:56 JST 開始の Daily backup（run 49074116094）で、DB のダンプは成功、receipts ジョブの `rclone copy` が約11分 `rateLimitExceeded`
+  （`defaultPerMinutePerProject`、quota_location `global`）を出し続けて失敗。rclone 標準の**共有クライアントID**の上限で、10/14 と同じ。
+  削除ステップの前で止まるのでデータの損失なし。12/14 10:46 に失敗したジョブを再実行したが同じエラー。
+- オーナー判断で自分用の OAuth クライアントIDに切り替える。`backup.yml` の receipts ジョブに `GDRIVE_CLIENT_ID` / `GDRIVE_CLIENT_SECRET` を渡し、
+  設定されていればコピー先を新フォルダ `oominami-receipts-backup/expense-receipts` にする（`drive.file` では別クライアントが作った旧フォルダが見えないため）。
+  旧フォルダは残す。手順は `docs/disaster-recovery.md` §2.3「自分用のクライアントIDの作り方」。
+

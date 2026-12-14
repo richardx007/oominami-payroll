@@ -122,7 +122,9 @@ GitHub を見に行かなくても、**管理画面の「操作ログ」に毎�
 同じ DB を共用している業務管理（`oominami-business`）のレシート画像は、Storage のファイルなので
 `pg_dump` では取れない。`backup.yml` の **`receipts` ジョブ**（DB の `dump` ジョブとは別ジョブ）が、
 毎日 `expense-receipts` バケットの中身を rclone で **店用の Google アカウントのドライブ** の
-`oominami-backups/expense-receipts/` へコピーする。
+`oominami-receipts-backup/expense-receipts/` へコピーする（自分用のクライアントID。2026-12-14〜）。
+Secrets に `GDRIVE_CLIENT_ID` が無いときは、rclone 標準の共有クライアントIDで旧フォルダ `oominami-backups/expense-receipts/` へコピーする。
+**旧フォルダは消さない**（2026-12-12 までの分と、保存期間で Supabase から消したレシートの原本は旧フォルダにだけある）。
 
 - `rclone copy --ignore-existing`: 新しいファイルだけを足す。**Supabase 側で消えてもドライブからは消さない**（`sync` は使わない）
 - **保存期間を過ぎたレシートの削除（2026-10-04〜）**: コピーのあと、購入日が業務管理の設定（既定 3 年）より古いレシートのうち**ドライブにあることを確かめたものだけ**を Supabase から消し、業務管理の `expense_receipts.purged_at` に記録する（業務管理の DB 関数 `expense_receipts_purge_targets()` / `expense_receipts_mark_purged()`）。ドライブからは消さないので、**古いレシートの原本の画像はドライブにだけ残る**。ドライブに無いものがあれば消さずに残し、ジョブを失敗にする。紙の原本は 7 年保管する運用
@@ -137,7 +139,8 @@ GitHub を見に行かなくても、**管理画面の「操作ログ」に毎�
 |---|---|
 | `SUPABASE_S3_ACCESS_KEY_ID` | Supabase ダッシュボード > Project Settings > **Storage** > S3 Connection > **New access key** の Access key ID |
 | `SUPABASE_S3_SECRET_ACCESS_KEY` | 同上の Secret access key（**作成時に一度しか表示されない**） |
-| `GDRIVE_RCLONE_TOKEN` | 手元の Mac で `rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ"`（= scope `drive.file`）を実行 → ブラウザで**店用の Google アカウント**でログイン・許可 → 表示された `{"access_token":...}` の JSON 全体 |
+| `GDRIVE_CLIENT_ID` / `GDRIVE_CLIENT_SECRET` | 自分用の Google OAuth クライアント（下の「自分用のクライアントIDの作り方」）。未設定なら共有クライアントIDになる |
+| `GDRIVE_RCLONE_TOKEN` | 手元の Mac で `rclone authorize "drive" "$(printf '{"scope":"drive.file","client_id":"%s","client_secret":"%s"}' '<クライアントID>' '<シークレット>' \| base64)"` を実行 → ブラウザで**店用の Google アカウント**でログイン・許可 → 表示された `{"access_token":...}` の JSON 全体。**トークンはクライアントIDごと**なので、クライアントIDを替えたら取り直す（共有クライアントIDのときは `rclone authorize "drive" "eyJzY29wZSI6ImRyaXZlLmZpbGUifQ"`） |
 
 > ⚠️ S3 アクセスキーは RLS を通らず**全バケットを読み書きできる**。GitHub Secrets とパスワードマネージャ以外に置かない。
 > 漏れたらダッシュボードで削除して作り直す。
@@ -155,13 +158,28 @@ GitHub を見に行かなくても、**管理画面の「操作ログ」に毎�
   Secrets に `GDRIVE_CLIENT_ID` / `GDRIVE_CLIENT_SECRET` を追加して `backup.yml` の receipts ジョブに
   `RCLONE_CONFIG_GDRIVE_CLIENT_ID` / `RCLONE_CONFIG_GDRIVE_CLIENT_SECRET` として渡す。
   トークンはそのクライアントIDで取り直す（`rclone authorize "drive" "<base64>"`。`<base64>` は `{"scope":"drive.file","client_id":"…","client_secret":"…"}` を base64 にしたもの）→ `GDRIVE_RCLONE_TOKEN` を更新。
-  （2026-10-14 時点では未実施。オーナー判断で様子見）
+  （2026-10-14 は様子見。**2026-12-13 に再発し、12-14 の再実行も同じエラーだったため切り替えた**。手順は下）
+
+### 自分用のクライアントIDの作り方（2026-12-14）
+
+1. https://console.cloud.google.com/ に**店用の Google アカウント**でログインし、新しいプロジェクトを作る（名前は例: `oominami-backup`）
+2. 「API とサービス」>「ライブラリ」で **Google Drive API** を有効にする
+3. 「Google Auth Platform」（旧「OAuth 同意画面」）: User Type は**外部**、アプリ名・メールは店用アカウント。
+   スコープは足さなくてよい（`drive.file` は審査不要）。
+   **「対象」で「アプリを公開」して本番環境にする**（テスト中のままだとトークンが **7日で切れる**）
+4. 「クライアント」>「クライアントを作成」で種類を **デスクトップ アプリ** にして作成 → クライアントID とシークレットを控える
+5. 手元の Mac で上の表の `rclone authorize ...` を実行（「このアプリは Google で確認されていません」と出たら「詳細」→「（安全ではないページ）に移動」）→ 出た JSON を控える
+6. Secrets に `GDRIVE_CLIENT_ID`・`GDRIVE_CLIENT_SECRET`・`GDRIVE_RCLONE_TOKEN`（取り直したもの）を**3つまとめて**登録する。
+   クライアントIDとトークンの組み合わせが違うと `invalid_client` / `unauthorized_client` で失敗する
+7. Actions の「Daily backup」を手動実行（Run workflow）し、操作ログの `レシートのバックアップ` を確認。
+   `drive.file` では共有クライアントIDが作った旧フォルダが見えないため、初回は新フォルダ `oominami-receipts-backup/` に全件（約50MB）を入れ直す
 
 ### 復元（Supabase 側のレシートが失われたとき）
 
-ドライブの `oominami-backups/expense-receipts/` の中身は、Storage と同じ `{経費ID}/{ファイルID}.jpg` の並び。
+ドライブの `oominami-receipts-backup/expense-receipts/`（2026-12-12 までと期限切れで消した分は旧 `oominami-backups/expense-receipts/`）の中身は、Storage と同じ `{経費ID}/{ファイルID}.jpg` の並び。
 新しいプロジェクトに `expense-receipts` バケット（業務管理のマイグレーションで作られる）を用意し、
-同じ環境変数で rclone を設定して `rclone copy gdrive:oominami-backups/expense-receipts supa:expense-receipts`
+同じ環境変数で rclone を設定して `rclone copy gdrive:oominami-receipts-backup/expense-receipts supa:expense-receipts`
+（旧フォルダは共有クライアントIDのトークンでないと見えない。ドライブの画面から手でダウンロードしてもよい）
 （コピー元とコピー先を逆にするだけ）。`expense_receipts` テーブルの行は DB のバックアップ（`data.sql`）に入っている。
 
 ---
@@ -273,7 +291,7 @@ psql "<新プロジェクトの接続文字列>" -f data.sql
       メール送信機能は `GMAIL_APP_PASSWORD` を設定しなかったため未検証）
       **テストが終わったら、必ず §7.5 の待機状態（Git 連携を外す・`workers.dev` をオフ）に戻すこと。**
 - [ ] バックアップの Actions が失敗していないか（失敗時はメールが届き、操作ログにも `エラー` が残る）
-- [ ] 操作ログに毎日 `レシートのバックアップ` が出ているか、たまにドライブの `oominami-backups/expense-receipts/` を開いて画像が見られるか（§2.3）
+- [ ] 操作ログに毎日 `レシートのバックアップ` が出ているか、たまにドライブの `oominami-receipts-backup/expense-receipts/` を開いて画像が見られるか（§2.3）
 - [ ] 操作ログに `バックアップ警告` が出ていないか（トークンの期限が近い。§2.2 で再発行）
 - [ ] Supabase の無料プロジェクトは **7日間アクセスが無いと一時停止**する。
       日常的に使っていれば問題ないが、長期休業時は注意

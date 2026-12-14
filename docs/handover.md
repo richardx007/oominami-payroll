@@ -66,6 +66,9 @@
 
 ### 残っていること・未確認のこと
 **要対応**
+- レシートの Google ドライブへのバックアップが 12/13・12/14 に Drive API の共有上限（`403 rateLimitExceeded`）で失敗。
+  自分用のクライアントIDに切り替える変更をブランチ `claude/project-thread-soo3lx` に用意（`backup.yml`。Secrets 未設定なら従来どおり）。
+  残り: オーナーが Google Cloud でクライアントIDを作り、Secrets 3つを登録 → main へ反映 → 手動実行で確認（`docs/disaster-recovery.md` §2.3）。
 - `supabase/schema.sql` は 2026-12-08 に 2026-12-06 のバックアップの写しへ更新済み（それまでは 2026-07-28 時点のままだった）。
   自動では新しくならないので、スキーマを変えたら翌日以降のバックアップの `schema.sql` をコピーする。
   `supabase/migrations/` は完全な履歴ではないので、**障害で作り直すときはバックアップリポジトリの最新の `schema.sql` を使う**。
