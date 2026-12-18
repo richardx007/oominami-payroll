@@ -2,6 +2,7 @@ import { requireEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayJST } from "@/lib/period";
 import { ClockConfirm } from "./ui";
+import { fetchClockShifts } from "./schedule";
 
 export default async function ClockPage({
   searchParams,
@@ -27,9 +28,11 @@ export default async function ClockPage({
 
   const supabase = await createClient();
   // app_settings は管理者のみ SELECT 可のため、関数経由で取得する
-  const [{ data }, { data: contactRows }] = await Promise.all([
+  const [{ data }, { data: contactRows }, shifts] = await Promise.all([
     supabase.rpc("get_clock_settings"), // clock_* 設定
     supabase.rpc("get_contact_settings"), // 会社名・送信元メール(圏外時の管理者メール用)
+    // 出勤のみ: 「今日のシフト予定」の表示と「予定より早い打刻です」の判定用(前後1日の本人の予定)
+    clockType === "in" ? fetchClockShifts(supabase, employee.id) : Promise.resolve([]),
   ]);
   const s = new Map(
     ((data ?? []) as { key: string; value: string }[]).map((r) => [
@@ -79,6 +82,7 @@ export default async function ClockPage({
       type={clockType}
       locationEnabled={hasBase}
       roundMin={roundMin}
+      shifts={shifts}
       transportDefault={transportDefault}
       adminEmail={contact.get("gmail_user") ?? ""}
       companyName={contact.get("company_name") ?? ""}

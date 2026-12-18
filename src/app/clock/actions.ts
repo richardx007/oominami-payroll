@@ -12,6 +12,8 @@ import {
 } from "@/lib/period";
 import { breakWindowsResolver, fetchWorkTimeSettings } from "@/lib/work-time";
 import { logActivity } from "@/lib/log";
+import { scheduledStartFor, shortTime } from "@/lib/clock-schedule";
+import { fetchClockShifts } from "./schedule";
 
 export type ClockResult = {
   ok: boolean;
@@ -39,6 +41,11 @@ export type ClockInput = {
   /** 2026-12-08 追加。アプリのメニュー / アプリ内のQR読み取り / 標準カメラ(from_menu より優先) */
   opened_via?: "menu" | "scan" | "camera";
   standalone?: boolean;
+  /**
+   * 2026-12-18 追加。出勤で「予定より早い打刻です」の画面から予定の時刻を選んだとき true。
+   * 時刻はサーバーがシフト予定を読み直して決める(画面から時刻は受け取らない)。
+   */
+  use_schedule?: boolean;
 };
 
 /**
@@ -239,19 +246,35 @@ export async function punchClock(input: ClockInput): Promise<ClockResult> {
   // 出勤の切り上げが24:00をまたいだ場合(例: 23:50を30分単位で切り上げ→翌日0:00)は
   // dayOffset=1 が返るので、実日付を1日進めてから業務日付に変換する(§roundTime参照)。
   const now = new Date();
-  const { time, dayOffset } = roundTime(
+  const rounded = roundTime(
     nowTimeJST(now),
     roundMin,
     type === "in" ? "up" : "down"
   );
+  let time = rounded.time;
   const realDate = todayJST(
-    dayOffset ? new Date(now.getTime() + dayOffset * 86400000) : now
+    rounded.dayOffset ? new Date(now.getTime() + rounded.dayOffset * 86400000) : now
   );
   // 日をまたぐ深夜勤務は前日の業務として扱う(業務日付)。5時より前に始まる勤務は前日扱い。
   // 例) 23:50打刻→丸めて翌0:00→実日付は翌日だが業務日付は当日に戻る。
   //     深夜勤務(0:00〜9:00)の退勤9:00は5時以降なので実日付のまま業務日付になるが、
   //     退勤は「業務日付以前の未退勤レコード」を探すため正しく前日のシフトに紐付く。
-  const date = businessDateOf(realDate, time);
+  let date = businessDateOf(realDate, time);
+
+  // 予定どおりの時刻で出勤(2026-12-18)。予定の60〜30分前に画面で選べる。
+  // 押すまでに少し時間がたっても通すよう、予定の65分前〜予定の時刻より前を受け付ける
+  // (src/lib/clock-schedule.ts)。予定を過ぎていればふつうの丸めで記録する(遅れて着いたのに予定どおりにしない)。
+  let scheduled = false;
+  if (type === "in" && input.use_schedule) {
+    const s = scheduledStartFor(now, await fetchClockShifts(supabase, employee.id, now));
+    if (s) {
+      time = s.time;
+      date = s.workDate;
+      scheduled = true;
+    }
+    // 受け付けない場合(予定を過ぎた・予定が消えたなど)はふつうの丸めで記録する。
+    // 予定を過ぎていれば丸めた時刻は予定以降になるので、遅れて着いた人が早く記録されることはない
+  }
 
   // 対象日の給与期間が締め済み(受付中でない)なら、DBのRLSで弾かれる前に分かりやすいメッセージを返す
   // (締め処理が月末より早く行われた場合など、原因不明の「登録に失敗」表示を避けるため)
@@ -389,7 +412,15 @@ export async function punchClock(input: ClockInput): Promise<ClockResult> {
   await logActivity(
     out_of_range === true ? "打刻拒否" : "打刻",
     `${type === "in" ? "出勤" : "退勤"} ${time}${
-      Number.isFinite(roundMin) && roundMin > 1 ? `(丸め${roundMin}分)` : ""
+      scheduled
+        ? `(予定どおり・打刻 ${shortTime(nowTimeJST(now))})`
+        : Number.isFinite(roundMin) && roundMin > 1
+          ? `(丸め${roundMin}分)`
+          : ""
+    }${
+      type === "in" && input.use_schedule && !scheduled
+        ? " (予定どおりを選んだが受付時間外のため丸めて記録)"
+        : ""
     }${
       distance_m === null
         ? ""
