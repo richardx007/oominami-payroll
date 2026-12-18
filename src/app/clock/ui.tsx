@@ -7,6 +7,12 @@ import { punchClock, reportClockError, type ClockResult } from "./actions";
 import { AccessHelp } from "@/components/AccessHelp";
 import { useClientValue } from "@/lib/useClientValue";
 import { NumericInput } from "@/components/NumericInput";
+import {
+  earlyShift,
+  shortTime,
+  todayShift,
+  type ClockShift,
+} from "@/lib/clock-schedule";
 
 type Coords = { lat: number; lng: number; accuracy: number | null };
 
@@ -52,6 +58,7 @@ export function ClockConfirm({
   type,
   locationEnabled,
   roundMin,
+  shifts = [],
   transportDefault,
   adminEmail,
   companyName,
@@ -62,6 +69,8 @@ export function ClockConfirm({
   type: "in" | "out";
   locationEnabled: boolean;
   roundMin: number;
+  /** 本人のシフト予定(出勤の画面のみ。前後1日) */
+  shifts?: ClockShift[];
   transportDefault: TransportDefault | null;
   adminEmail: string;
   companyName: string;
@@ -76,6 +85,8 @@ export function ClockConfirm({
   )}&body=${encodeURIComponent(`${companyName} 管理者様\n${employeeName}です。\n`)}`;
   const isIn = type === "in";
   const [now, setNow] = useState<string>("");
+  // 予定の判定用の現在時刻(時計と同じ間隔で更新。サーバーで描くときは null)
+  const [nowAt, setNowAt] = useState<Date | null>(null);
   const [coords, setCoords] = useState<Coords | null>(null);
   const [geoState, setGeoStatus] = useState<"idle" | "loading" | "ok" | "denied">(
     locationEnabled ? "loading" : "idle"
@@ -116,14 +127,17 @@ export function ClockConfirm({
 
   // 画面表示用の時計(実際の打刻時刻はサーバーが確定する)
   useEffect(() => {
-    const tick = () =>
+    const tick = () => {
+      const d = new Date();
+      setNowAt(d);
       setNow(
-        new Date().toLocaleTimeString("ja-JP", {
+        d.toLocaleTimeString("ja-JP", {
           timeZone: "Asia/Tokyo",
           hour: "2-digit",
           minute: "2-digit",
         })
       );
+    };
     tick();
     const id = setInterval(tick, 1000 * 10);
     return () => clearInterval(id);
@@ -146,7 +160,15 @@ export function ClockConfirm({
     );
   }, [locationEnabled, geoSupported]);
 
-  async function submit() {
+  // 今日のシフト予定(①: いつも表示)と、予定の60〜30分前か(②: どちらの時刻で記録するか聞く)。2026-12-18
+  const shiftToday = isIn && nowAt ? todayShift(nowAt, shifts) : null;
+  const early = isIn && nowAt ? earlyShift(nowAt, shifts, roundMin) : null;
+  const shownShift = early ?? shiftToday;
+  // 押したボタン("round"=丸めた時刻 / "schedule"=予定の時刻)。記録中の表示に使う
+  const [chosen, setChosen] = useState<"round" | "schedule" | null>(null);
+
+  async function submit(useSchedule = false) {
+    setChosen(useSchedule ? "schedule" : "round");
     setPending(true);
     try {
       const res = await punchClock({
@@ -164,6 +186,7 @@ export function ClockConfirm({
         from_menu: backHref != null,
         opened_via: openedVia,
         standalone: readStandalone(),
+        use_schedule: useSchedule,
       });
       setResult(res);
     } catch (e) {
@@ -243,10 +266,19 @@ export function ClockConfirm({
             <p className="mt-2 text-center text-3xl font-bold tabular-nums text-gray-800">
               {now}
             </p>
-            {now && (
+            {now && !early && (
               <p className="mt-1 text-center text-sm text-gray-500">
                 {roundHHMM(now, roundMin, isIn ? "up" : "down")}{" "}
                 {isIn ? "出勤" : "退勤"} とみなします。
+              </p>
+            )}
+            {shownShift && (
+              <p className="mt-3 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-center text-sm text-green-800">
+                今日のシフト予定は{" "}
+                <span className="font-bold tabular-nums">
+                  {shownShift.start}〜{shownShift.end}
+                </span>{" "}
+                です
               </p>
             )}
 
@@ -359,25 +391,54 @@ export function ClockConfirm({
               </p>
             )}
 
-            <button
-              onClick={submit}
-              disabled={
-                pending ||
-                (locationEnabled && geoStatus === "loading") ||
-                result?.blocked
-              }
-              className={`mt-6 w-full rounded-xl py-4 text-lg font-bold text-white disabled:opacity-50 ${
-                result?.blocked ? "bg-gray-400 hover:bg-gray-400" : accent
-              }`}
-            >
-              {result?.blocked
-                ? "打刻できません"
-                : pending
-                  ? "記録中..."
-                  : locationEnabled && geoStatus === "loading"
-                    ? "位置情報を取得中..."
-                    : `OK（${isIn ? "出勤" : "退勤"}を記録）`}
-            </button>
+            {early && !result?.blocked ? (
+              // 予定の60〜30分前: 丸めた時刻と予定の時刻のどちらで記録するか選んでもらう(同じ色で左右に並べる)
+              <div className="mt-6 text-center">
+                <p className="font-bold text-red-600">予定より早い打刻です。</p>
+                <p className="mt-1 text-gray-800">どちらの時刻で記録しますか？</p>
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  {(
+                    [
+                      ["round", shortTime(roundHHMM(now, roundMin, "up"))],
+                      ["schedule", shortTime(early.start)],
+                    ] as const
+                  ).map(([kind, label]) => (
+                    <button
+                      key={kind}
+                      onClick={() => submit(kind === "schedule")}
+                      disabled={pending || (locationEnabled && geoStatus === "loading")}
+                      className={`rounded-xl py-4 text-lg font-bold tabular-nums text-white disabled:opacity-50 ${accent}`}
+                    >
+                      {pending && chosen === kind
+                        ? "記録中..."
+                        : locationEnabled && geoStatus === "loading"
+                          ? "位置情報を取得中..."
+                          : `${label}出勤`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <button
+                onClick={() => submit()}
+                disabled={
+                  pending ||
+                  (locationEnabled && geoStatus === "loading") ||
+                  result?.blocked
+                }
+                className={`mt-6 w-full rounded-xl py-4 text-lg font-bold text-white disabled:opacity-50 ${
+                  result?.blocked ? "bg-gray-400 hover:bg-gray-400" : accent
+                }`}
+              >
+                {result?.blocked
+                  ? "打刻できません"
+                  : pending
+                    ? "記録中..."
+                    : locationEnabled && geoStatus === "loading"
+                      ? "位置情報を取得中..."
+                      : `OK（${isIn ? "出勤" : "退勤"}を記録）`}
+              </button>
+            )}
             {/* 圏外などで打刻できない場合、管理者へメールで連絡できるようにする
                 (ハンバーガーメニューの「管理者へ✉️」と同じ mailto:) */}
             {result?.blocked && (
